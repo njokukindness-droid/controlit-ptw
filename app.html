@@ -1002,6 +1002,27 @@ function Dashboard({session,permits,loading,error,onSelect,onNew,onNotifs,unread
     .cp-orgbar-meta{ display:flex; align-items:center; gap:14px; }
     .cp-mid-activity{ display:block; }
 
+    /* ── Mobile floating "New Permit" button (hidden once the left nav appears at ≥680px) ── */
+    .cp-fab{
+      position:fixed;
+      right:16px;
+      bottom:calc(52px + env(safe-area-inset-bottom,0px));
+      width:56px;height:56px;
+      border-radius:50%;
+      border:none;
+      background:#0E9E6E;
+      color:#fff;
+      font-size:32px;font-weight:300;line-height:1;
+      display:flex;align-items:center;justify-content:center;
+      box-shadow:0 4px 14px rgba(0,0,0,0.45),0 0 0 3px rgba(0,255,178,0.18);
+      cursor:pointer;
+      z-index:60;
+      -webkit-tap-highlight-color:transparent;
+      transition:transform .15s ease,background .15s ease;
+    }
+    .cp-fab:active{ transform:scale(0.93); background:#0b8a5f; }
+    @media(min-width:680px){ .cp-fab{ display:none; } }
+
     /* ── Tablet (680–799px): slim icon nav, no right rail ── */
     @media(min-width:680px){
       .cp-leftnav{
@@ -1729,6 +1750,9 @@ function Dashboard({session,permits,loading,error,onSelect,onNew,onNotifs,unread
         </div>
 
       </div>{/* end cockpit-hud */}
+
+      {/* Mobile floating New Permit button */}
+      {onNew&&<button className="cp-fab" onClick={onNew} aria-label="New Permit" title="New Permit">+</button>}
     </div>
   );
 }
