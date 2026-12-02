@@ -1932,6 +1932,137 @@ function WeatherPage({onBack}){
   const th={fontSize:9,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em",color:"rgba(255,255,255,0.28)",padding:"7px 10px",textAlign:"left",borderBottom:"1px solid rgba(255,255,255,0.05)",whiteSpace:"nowrap"};
   const td={padding:"9px 10px",fontSize:12,borderBottom:"1px solid rgba(255,255,255,0.03)",verticalAlign:"middle"};
 
+  // ── Download forecast as a printable HTML report ──
+  function downloadForecast(){
+    if(!data||!cur)return;
+    const generated=new Date().toLocaleString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"});
+    const wmoL={0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",45:"Foggy",48:"Icy fog",51:"Light drizzle",53:"Drizzle",55:"Heavy drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Light showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm+hail",99:"Severe thunderstorm"};
+    const wmoI={0:"☀",1:"🌤",2:"⛅",3:"☁",45:"🌫",48:"🌫",51:"🌦",53:"🌦",55:"🌧",61:"🌧",63:"🌧",65:"🌧",71:"❄",73:"❄",75:"❄",80:"🌦",81:"🌧",82:"🌧",95:"⛈",96:"⛈",99:"⛈"};
+    const wC=s=>s>=48?"#c0392b":s>=32?"#e67e22":s>=20?"#f39c12":"#27ae60";
+    const rC=mm=>mm>=5?"#c0392b":mm>=1?"#e67e22":mm>0?"#f39c12":"#555";
+    const uC=uv=>uv>=11?"#8e44ad":uv>=8?"#c0392b":uv>=6?"#e67e22":uv>=3?"#f39c12":"#27ae60";
+    const worstG=slots.reduce((m,s)=>Math.max(m,s.gust||0),0);
+    const worstW=slots.reduce((m,s)=>s.wmo>m?s.wmo:m,0);
+    const hasAdv=worstG>=32||worstW>=95;
+    const advBg=worstG>=48||worstW>=95?"#fdecea":worstG>=32||worstW>=80?"#fff3e0":"#e8f5e9";
+    const advColor=worstG>=48||worstW>=95?"#c0392b":worstG>=32||worstW>=80?"#e67e22":"#27ae60";
+    const advText=worstG>=48?"⚠ WIND ADVISORY — SUSPEND: Gusts forecast at "+worstG+" km/h. Lifting & scaffolding must be suspended per BS7121 / IOSH guidelines.":worstG>=32?"⚠ WIND ADVISORY — CAUTION: Gusts forecast at "+worstG+" km/h. Monitor conditions; limit crane and lifting operations.":worstW>=95?"⚠ LIGHTNING RISK — HIGH: Thunderstorm forecast. Suspend all outdoor electrical and hot work immediately.":worstW>=80?"⚠ LIGHTNING RISK — MODERATE: Showers forecast. Monitor for lightning development; prepare to suspend sensitive operations.":"✔ CONDITIONS ACCEPTABLE — No critical wind or lightning advisories for this period.";
+
+    const rows=slots.map(s=>{
+      const wa=s.gust>=48?"SUSPEND":s.gust>=32?"CAUTION":"";
+      const la=s.wmo>=95?"LIGHTNING-HIGH":s.wmo>=80?"LIGHTNING-MOD":"";
+      const adv=wa||la;
+      return`<tr style="background:${s===slots[0]?"#f0f9f5":""}">
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${s===slots[0]?"#1a7a4f":"#333"};font-weight:${s===slots[0]?700:400}">${s===slots[0]?"NOW":s.time.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",hour12:false})}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-size:14px">${wmoI[s.wmo]||"🌡"}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-size:12px">${wmoL[s.wmo]||""}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;font-weight:600">${s.temp}°C</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${wC(s.wind)}">${s.wind}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${wC(s.gust)};font-weight:${s.gust>=32?700:400}">${s.gust}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${rC(s.rain)}">${s.rain.toFixed(1)}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${uC(s.uv)}">${s.uv.toFixed(1)}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-size:11px;font-weight:700;color:${adv?"#c0392b":"#27ae60"}">${adv||"OK"}</td>
+      </tr>`;
+    }).join("");
+
+    const html=`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<title>Weather Forecast Report — ${city}</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;background:#fff;padding:28px 32px;max-width:900px;margin:0 auto}
+  @media print{body{padding:12px 16px}@page{margin:14mm 12mm;size:A4}}
+  h1{font-size:18px;font-weight:700;color:#0F1F2E;letter-spacing:0.5px}
+  h2{font-size:12px;font-weight:700;color:#0F1F2E;margin:18px 0 8px;text-transform:uppercase;letter-spacing:0.06em;border-bottom:2px solid #0E9E6E;padding-bottom:4px}
+  .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0F1F2E;padding-bottom:12px;margin-bottom:16px}
+  .brand{font-size:11px;font-weight:700;color:#0E9E6E;letter-spacing:1.5px}
+  .meta{font-size:10px;color:#555;line-height:1.7}
+  .adv{padding:10px 14px;border-radius:6px;font-size:11px;font-weight:600;margin-bottom:14px;background:${advBg};color:${advColor};border-left:4px solid ${advColor}}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead tr{background:#0F1F2E;color:#fff}
+  thead th{padding:8px 10px;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em}
+  .thresh{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:4px}
+  .thresh-box{border:1px solid #ddd;border-top:3px solid #0E9E6E;border-radius:4px;padding:8px 10px}
+  .thresh-box h3{font-size:10px;font-weight:700;color:#0F1F2E;margin-bottom:5px}
+  .thresh-box p{font-size:9px;color:#555;line-height:1.6}
+  .source{margin-top:16px;padding-top:10px;border-top:1px solid #ddd;font-size:9px;color:#777;line-height:1.7}
+  .source b{color:#333}
+  .disclaimer{margin-top:8px;font-size:8.5px;color:#999;font-style:italic}
+  .sig{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .sig-box{border-top:1px solid #333;padding-top:4px;font-size:10px;color:#555}
+</style></head><body>
+
+<div class="header">
+  <div>
+    <div class="brand">CONTROLIT — PERMIT TO WORK PLATFORM</div>
+    <h1 style="margin-top:4px">Weather Forecast Report</h1>
+    <div class="meta" style="margin-top:4px">
+      Location: <b>${city}</b><br>
+      Report generated: <b>${generated}</b><br>
+      Forecast period: Next 12 hours from time of generation
+    </div>
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:9px;color:#999">Reference: WX-${Date.now().toString(36).toUpperCase()}</div>
+    <div style="font-size:9px;color:#999;margin-top:2px">getcontrolit.com</div>
+  </div>
+</div>
+
+<div class="adv">${advText}</div>
+
+<h2>Current Conditions</h2>
+<table style="margin-bottom:14px">
+  <thead><tr><th>Parameter</th><th>Value</th><th>Unit</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Temperature</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600">${Math.round(cur.temperature_2m)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">°C</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:#27ae60">—</td></tr>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Wind Speed</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${wC(cur.windspeed_10m)}">${Math.round(cur.windspeed_10m)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">km/h</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${wC(cur.windspeed_10m)}">${cur.windspeed_10m>=32?"⚠ Advisory":"OK"}</td></tr>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Wind Gusts</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${wC(cur.windgusts_10m||0)}">${Math.round(cur.windgusts_10m||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">km/h</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${wC(cur.windgusts_10m||0)}">${(cur.windgusts_10m||0)>=48?"⚠ SUSPEND":(cur.windgusts_10m||0)>=32?"⚠ CAUTION":"OK"}</td></tr>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Precipitation</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${rC(cur.precipitation||0)}">${(cur.precipitation||0).toFixed(1)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">mm</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${rC(cur.precipitation||0)}">${(cur.precipitation||0)>=5?"⚠ Heavy Rain":(cur.precipitation||0)>0?"Monitor":"OK"}</td></tr>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Humidity</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600">${Math.round(cur.relativehumidity_2m||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">%</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:#555">—</td></tr>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">UV Index</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${uC(cur.uv_index||0)}">${Math.round(cur.uv_index||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">—</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${uC(cur.uv_index||0)}">${(cur.uv_index||0)>=8?"⚠ Very High":(cur.uv_index||0)>=6?"High":(cur.uv_index||0)>=3?"Moderate":"Low"}</td></tr>
+    <tr><td style="padding:7px 10px">Conditions</td><td style="padding:7px 10px;font-weight:600" colspan="3">${wmoI[cur.weathercode]||""} ${wmoL[cur.weathercode]||""}</td></tr>
+  </tbody>
+</table>
+
+<h2>12-Hour Hourly Forecast</h2>
+<table>
+  <thead><tr><th>Time</th><th></th><th>Conditions</th><th>Temp °C</th><th>Wind km/h</th><th>Gusts km/h</th><th>Rain mm</th><th>UV</th><th>Advisory</th></tr></thead>
+  <tbody>${rows}</tbody>
+</table>
+
+<h2 style="margin-top:16px">Work Permit Weather Thresholds Reference</h2>
+<div class="thresh">
+  <div class="thresh-box"><h3>🏗 Lifting Operations</h3><p>Gusts ≥32 km/h: Caution<br>Gusts ≥48 km/h: SUSPEND<br>Any lightning: SUSPEND immediately<br><i>Ref: BS7121-1, LOLER 1998</i></p></div>
+  <div class="thresh-box"><h3>⛏ Excavation</h3><p>Rain ≥5 mm/hr: Assess slope stability<br>Rain ≥10 mm/hr: Stop & inspect<br>Waterlogging: Halt all excavation<br><i>Ref: BS6031, CIRIA C580</i></p></div>
+  <div class="thresh-box"><h3>🔥 Hot Work</h3><p>Any lightning: SUSPEND<br>Wind ≥40 km/h: Review conditions<br>Recheck gas levels before resuming<br><i>Ref: NFPA 51B, IOSH guidelines</i></p></div>
+  <div class="thresh-box"><h3>🏗 Scaffolding</h3><p>Gusts ≥45 km/h: Suspend erection<br>Gusts ≥65 km/h: Inspect ties<br>High UV: Worker rotation required<br><i>Ref: BS EN 12811, TG20</i></p></div>
+  <div class="thresh-box"><h3>⚡ Electrical Work</h3><p>Any lightning: SUSPEND outdoor work<br>Wet conditions: Inspect insulation<br>High wind: Secure overhead cables<br><i>Ref: BS 7671, IET Wiring Regs</i></p></div>
+  <div class="thresh-box"><h3>🧪 Confined Space</h3><p>Gas test before every entry<br>Poor ventilation: Halt immediately<br>Rain/flooding risk: Monitor O₂<br><i>Ref: COSHH, Confined Spaces Regs 1997</i></p></div>
+</div>
+
+<div class="sig">
+  <div class="sig-box">Prepared by (HSE Officer): ____________________<br>Name / Position: ____________________<br>Date / Time: ____________________</div>
+  <div class="sig-box">Acknowledged by (Permit Authority): ____________________<br>Name / Position: ____________________<br>Date / Time: ____________________</div>
+</div>
+
+<div class="source">
+  <b>Data Sources & Citations</b><br>
+  Weather forecast data: <b>Open-Meteo</b> (open-meteo.com) — a free, open-source weather API aggregating data from national meteorological services including <b>NOAA/GFS (USA)</b>, <b>ECMWF (European Centre for Medium-Range Weather Forecasts)</b>, <b>DWD (Deutscher Wetterdienst, Germany)</b>, <b>Météo-France</b>, and <b>UKMET Office</b>. Licence: CC BY 4.0.<br>
+  Geocoding: Nominatim / OpenStreetMap contributors. Licence: ODbL 1.0.<br>
+  Threshold references: BS7121 (Safe Use of Cranes), BS6031 (Code of Practice for Earthworks), CIRIA C580, LOLER 1998, Confined Spaces Regulations 1997, NFPA 51B, BS EN 12811, BS 7671, IOSH Weather Safety Guidelines, ADOSH Federal Law No. 8 of 1980.<br>
+  <div class="disclaimer">DISCLAIMER: This report provides meteorological forecast data for HSE planning purposes only. Forecasts are probabilistic in nature and are not guaranteed. The permit authority must exercise professional judgement when assessing site conditions. CONTROLIT and its data providers accept no liability for decisions made solely on the basis of this forecast. Always verify conditions on-site before commencing work. This report was generated automatically by CONTROLIT PTW Platform (getcontrolit.com).</div>
+</div>
+
+</body></html>`;
+
+    const blob=new Blob([html],{type:"text/html"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;
+    a.download=`WeatherForecast_${city.split(",")[0].replace(/\s+/g,"_")}_${new Date().toISOString().slice(0,10)}.html`;
+    document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(url);document.body.removeChild(a);},2000);
+  }
+
   const THRESHOLDS=[
     {icon:"🏗️",label:"Lifting Ops",items:["Gusts ≥32 km/h: Caution","Gusts ≥48 km/h: SUSPEND","Any lightning: SUSPEND"]},
     {icon:"⛏️",label:"Excavation",items:["Rain ≥5 mm/hr: Assess slope","Rain ≥10 mm/hr: STOP","Waterlogging: Halt all work"]},
@@ -1972,6 +2103,10 @@ function WeatherPage({onBack}){
           })
         )
       ),
+      !loading&&!err&&cur&&React.createElement("button",{
+        onClick:downloadForecast,
+        style:{background:"rgba(14,158,110,0.15)",border:"1px solid rgba(14,158,110,0.4)",color:"rgba(0,255,178,0.85)",borderRadius:7,padding:"5px 14px",fontSize:11,fontWeight:700,cursor:"pointer",flexShrink:0,letterSpacing:"0.4px",display:"flex",alignItems:"center",gap:6}
+      },"⬇ Download Report"),
       React.createElement("div",{style:{fontSize:9,color:"rgba(255,255,255,0.18)",flexShrink:0}},loading?"Loading…":err?"Error":"Live · Open-Meteo")
     ),
 
