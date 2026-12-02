@@ -2072,7 +2072,7 @@ function WeatherPage({onBack}){
     {icon:"🧪",label:"Confined Space",items:["Gas test before each entry","Poor ventilation: Halt immediately","Flooding/rain risk: Monitor O₂"]},
   ];
 
-  return React.createElement("div",{style:{minHeight:"100vh",background:"#07111d",color:"#e8f0f8",fontFamily:"inherit",display:"flex",flexDirection:"column"}},
+  return React.createElement("div",{style:{position:"fixed",inset:0,zIndex:100,background:"#07111d",color:"#e8f0f8",fontFamily:"inherit",display:"flex",flexDirection:"column",overflowY:"auto"}},
 
     // ── Top bar ──
     React.createElement("div",{style:{background:"rgba(5,12,22,0.98)",borderBottom:"1px solid rgba(0,255,178,0.1)",padding:"10px 20px",display:"flex",alignItems:"center",gap:14,flexShrink:0,position:"sticky",top:0,zIndex:50}},
