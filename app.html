@@ -1844,12 +1844,12 @@ function WeatherPage({onBack}){
   const WMO_ICON={0:"☀️",1:"🌤️",2:"⛅",3:"☁️",45:"🌫️",48:"🌫️",51:"🌦️",53:"🌦️",55:"🌧️",61:"🌧️",63:"🌧️",65:"🌧️",71:"❄️",73:"❄️",75:"❄️",80:"🌦️",81:"🌧️",82:"🌧️",95:"⛈️",96:"⛈️",99:"⛈️"};
   const wmoIcon=c=>WMO_ICON[c]||"🌡️";
   const wmoLabel=c=>WMO_LABEL[c]||"Unknown";
-  function windColor(spd){return spd>=48?"#E24B4A":spd>=32?"#D97B00":spd>=20?"#EDA100":"rgba(0,255,178,0.75)";}
+  function windColor(spd){return spd>=56?"#E24B4A":spd>=38?"#D97B00":spd>=20?"#EDA100":"rgba(0,255,178,0.75)";}
   function rainColor(mm){return mm>=5?"#E24B4A":mm>=1?"#D97B00":mm>0?"#EDA100":"rgba(255,255,255,0.22)";}
   function uvColor(uv){return uv>=11?"#9B59B6":uv>=8?"#E24B4A":uv>=6?"#D97B00":uv>=3?"#EDA100":"rgba(0,255,178,0.65)";}
   function windAdvisory(gust){
-    if(gust>=48)return{level:"SUSPEND",color:"#E24B4A",msg:"Lifting & scaffolding must be SUSPENDED"};
-    if(gust>=32)return{level:"CAUTION",color:"#D97B00",msg:"Caution — monitor gusts, limit crane ops"};
+    if(gust>=56)return{level:"SUSPEND",color:"#E24B4A",msg:"Lifting & scaffolding must be SUSPENDED"};
+    if(gust>=38)return{level:"CAUTION",color:"#D97B00",msg:"Caution — monitor gusts, limit crane ops"};
     return null;
   }
   function lightningRisk(wmo){
@@ -1938,18 +1938,18 @@ function WeatherPage({onBack}){
     const generated=new Date().toLocaleString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"});
     const wmoL={0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",45:"Foggy",48:"Icy fog",51:"Light drizzle",53:"Drizzle",55:"Heavy drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Light showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm+hail",99:"Severe thunderstorm"};
     const wmoI={0:"☀",1:"🌤",2:"⛅",3:"☁",45:"🌫",48:"🌫",51:"🌦",53:"🌦",55:"🌧",61:"🌧",63:"🌧",65:"🌧",71:"❄",73:"❄",75:"❄",80:"🌦",81:"🌧",82:"🌧",95:"⛈",96:"⛈",99:"⛈"};
-    const wC=s=>s>=48?"#c0392b":s>=32?"#e67e22":s>=20?"#f39c12":"#27ae60";
+    const wC=s=>s>=56?"#c0392b":s>=38?"#e67e22":s>=20?"#f39c12":"#27ae60";
     const rC=mm=>mm>=5?"#c0392b":mm>=1?"#e67e22":mm>0?"#f39c12":"#555";
     const uC=uv=>uv>=11?"#8e44ad":uv>=8?"#c0392b":uv>=6?"#e67e22":uv>=3?"#f39c12":"#27ae60";
     const worstG=slots.reduce((m,s)=>Math.max(m,s.gust||0),0);
     const worstW=slots.reduce((m,s)=>s.wmo>m?s.wmo:m,0);
     const hasAdv=worstG>=32||worstW>=95;
-    const advBg=worstG>=48||worstW>=95?"#fdecea":worstG>=32||worstW>=80?"#fff3e0":"#e8f5e9";
-    const advColor=worstG>=48||worstW>=95?"#c0392b":worstG>=32||worstW>=80?"#e67e22":"#27ae60";
-    const advText=worstG>=48?"⚠ WIND ADVISORY — SUSPEND: Gusts forecast at "+worstG+" km/h. Lifting & scaffolding must be suspended per BS7121 / IOSH guidelines.":worstG>=32?"⚠ WIND ADVISORY — CAUTION: Gusts forecast at "+worstG+" km/h. Monitor conditions; limit crane and lifting operations.":worstW>=95?"⚠ LIGHTNING RISK — HIGH: Thunderstorm forecast. Suspend all outdoor electrical and hot work immediately.":worstW>=80?"⚠ LIGHTNING RISK — MODERATE: Showers forecast. Monitor for lightning development; prepare to suspend sensitive operations.":"✔ CONDITIONS ACCEPTABLE — No critical wind or lightning advisories for this period.";
+    const advBg=worstG>=56||worstW>=95?"#fdecea":worstG>=38||worstW>=80?"#fff3e0":"#e8f5e9";
+    const advColor=worstG>=56||worstW>=95?"#c0392b":worstG>=38||worstW>=80?"#e67e22":"#27ae60";
+    const advText=worstG>=56?"⚠ WIND ADVISORY — SUSPEND: Gusts forecast at "+worstG+" km/h. Lifting & scaffolding must be suspended per BS 7121-1:2010.":worstG>=38?"⚠ WIND ADVISORY — CAUTION: Gusts forecast at "+worstG+" km/h. Monitor conditions; limit crane and lifting operations per BS 7121-1:2010.":worstW>=95?"⚠ LIGHTNING RISK — HIGH: Thunderstorm forecast. Suspend all outdoor electrical and hot work immediately.":worstW>=80?"⚠ LIGHTNING RISK — MODERATE: Showers forecast. Monitor for lightning development; prepare to suspend sensitive operations.":"✔ CONDITIONS ACCEPTABLE — No critical wind or lightning advisories for this period.";
 
     const rows=slots.map(s=>{
-      const wa=s.gust>=48?"SUSPEND":s.gust>=32?"CAUTION":"";
+      const wa=s.gust>=56?"SUSPEND":s.gust>=38?"CAUTION":"";
       const la=s.wmo>=95?"LIGHTNING-HIGH":s.wmo>=80?"LIGHTNING-MOD":"";
       const adv=wa||la;
       return`<tr style="background:${s===slots[0]?"#f0f9f5":""}">
@@ -1958,7 +1958,7 @@ function WeatherPage({onBack}){
         <td style="padding:7px 10px;border-bottom:1px solid #eee;font-size:12px">${wmoL[s.wmo]||""}</td>
         <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;font-weight:600">${s.temp}°C</td>
         <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${wC(s.wind)}">${s.wind}</td>
-        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${wC(s.gust)};font-weight:${s.gust>=32?700:400}">${s.gust}</td>
+        <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${wC(s.gust)};font-weight:${s.gust>=38?700:400}">${s.gust}</td>
         <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${rC(s.rain)}">${s.rain.toFixed(1)}</td>
         <td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-size:12px;color:${uC(s.uv)}">${s.uv.toFixed(1)}</td>
         <td style="padding:7px 10px;border-bottom:1px solid #eee;font-size:11px;font-weight:700;color:${adv?"#c0392b":"#27ae60"}">${adv||"OK"}</td>
@@ -2015,7 +2015,7 @@ function WeatherPage({onBack}){
   <tbody>
     <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Temperature</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600">${Math.round(cur.temperature_2m)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">°C</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:#27ae60">—</td></tr>
     <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Wind Speed</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${wC(cur.windspeed_10m)}">${Math.round(cur.windspeed_10m)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">km/h</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${wC(cur.windspeed_10m)}">${cur.windspeed_10m>=32?"⚠ Advisory":"OK"}</td></tr>
-    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Wind Gusts</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${wC(cur.windgusts_10m||0)}">${Math.round(cur.windgusts_10m||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">km/h</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${wC(cur.windgusts_10m||0)}">${(cur.windgusts_10m||0)>=48?"⚠ SUSPEND":(cur.windgusts_10m||0)>=32?"⚠ CAUTION":"OK"}</td></tr>
+    <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Wind Gusts</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${wC(cur.windgusts_10m||0)}">${Math.round(cur.windgusts_10m||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">km/h</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${wC(cur.windgusts_10m||0)}">${(cur.windgusts_10m||0)>=56?"⚠ SUSPEND":(cur.windgusts_10m||0)>=38?"⚠ CAUTION":"OK"}</td></tr>
     <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Precipitation</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${rC(cur.precipitation||0)}">${(cur.precipitation||0).toFixed(1)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">mm</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${rC(cur.precipitation||0)}">${(cur.precipitation||0)>=5?"⚠ Heavy Rain":(cur.precipitation||0)>0?"Monitor":"OK"}</td></tr>
     <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">Humidity</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600">${Math.round(cur.relativehumidity_2m||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">%</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:#555">—</td></tr>
     <tr><td style="padding:7px 10px;border-bottom:1px solid #eee">UV Index</td><td style="padding:7px 10px;border-bottom:1px solid #eee;font-family:monospace;font-weight:600;color:${uC(cur.uv_index||0)}">${Math.round(cur.uv_index||0)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">—</td><td style="padding:7px 10px;border-bottom:1px solid #eee;color:${uC(cur.uv_index||0)}">${(cur.uv_index||0)>=8?"⚠ Very High":(cur.uv_index||0)>=6?"High":(cur.uv_index||0)>=3?"Moderate":"Low"}</td></tr>
@@ -2031,24 +2031,19 @@ function WeatherPage({onBack}){
 
 <h2 style="margin-top:16px">Work Permit Weather Thresholds Reference</h2>
 <div class="thresh">
-  <div class="thresh-box"><h3>🏗 Lifting Operations</h3><p>Gusts ≥32 km/h: Caution<br>Gusts ≥48 km/h: SUSPEND<br>Any lightning: SUSPEND immediately<br><i>Ref: BS7121-1, LOLER 1998</i></p></div>
+  <div class="thresh-box"><h3>🏗 Lifting Operations</h3><p>Gusts ≥38 km/h: Caution<br>Gusts ≥56 km/h: SUSPEND<br>Any lightning: SUSPEND immediately<br><i>Ref: BS 7121-1:2010, LOLER 1998</i></p></div>
   <div class="thresh-box"><h3>⛏ Excavation</h3><p>Rain ≥5 mm/hr: Assess slope stability<br>Rain ≥10 mm/hr: Stop & inspect<br>Waterlogging: Halt all excavation<br><i>Ref: BS6031, CIRIA C580</i></p></div>
-  <div class="thresh-box"><h3>🔥 Hot Work</h3><p>Any lightning: SUSPEND<br>Wind ≥40 km/h: Review conditions<br>Recheck gas levels before resuming<br><i>Ref: NFPA 51B, IOSH guidelines</i></p></div>
+  <div class="thresh-box"><h3>🔥 Hot Work</h3><p>Any lightning: SUSPEND<br>Wind ≥38 km/h: Review conditions<br>Recheck gas levels before resuming<br><i>Ref: NFPA 51B, BS 7121-1:2010</i></p></div>
   <div class="thresh-box"><h3>🏗 Scaffolding</h3><p>Gusts ≥45 km/h: Suspend erection<br>Gusts ≥65 km/h: Inspect ties<br>High UV: Worker rotation required<br><i>Ref: BS EN 12811, TG20</i></p></div>
   <div class="thresh-box"><h3>⚡ Electrical Work</h3><p>Any lightning: SUSPEND outdoor work<br>Wet conditions: Inspect insulation<br>High wind: Secure overhead cables<br><i>Ref: BS 7671, IET Wiring Regs</i></p></div>
   <div class="thresh-box"><h3>🧪 Confined Space</h3><p>Gas test before every entry<br>Poor ventilation: Halt immediately<br>Rain/flooding risk: Monitor O₂<br><i>Ref: COSHH, Confined Spaces Regs 1997</i></p></div>
-</div>
-
-<div class="sig">
-  <div class="sig-box">Prepared by (HSE Officer): ____________________<br>Name / Position: ____________________<br>Date / Time: ____________________</div>
-  <div class="sig-box">Acknowledged by (Permit Authority): ____________________<br>Name / Position: ____________________<br>Date / Time: ____________________</div>
 </div>
 
 <div class="source">
   <b>Data Sources & Citations</b><br>
   Weather forecast data: <b>Open-Meteo</b> (open-meteo.com) — a free, open-source weather API aggregating data from national meteorological services including <b>NOAA/GFS (USA)</b>, <b>ECMWF (European Centre for Medium-Range Weather Forecasts)</b>, <b>DWD (Deutscher Wetterdienst, Germany)</b>, <b>Météo-France</b>, and <b>UKMET Office</b>. Licence: CC BY 4.0.<br>
   Geocoding: Nominatim / OpenStreetMap contributors. Licence: ODbL 1.0.<br>
-  Threshold references: BS7121 (Safe Use of Cranes), BS6031 (Code of Practice for Earthworks), CIRIA C580, LOLER 1998, Confined Spaces Regulations 1997, NFPA 51B, BS EN 12811, BS 7671, IOSH Weather Safety Guidelines, ADOSH Federal Law No. 8 of 1980.<br>
+  Threshold references: <b>BS 7121-1:2010</b> (Safe Use of Cranes — internationally recognised; adopted as reference standard by ADOSH/UAE, UK HSE and multiple Gulf jurisdictions), BS6031 (Earthworks), CIRIA C580, LOLER 1998, Confined Spaces Regulations 1997, NFPA 51B, BS EN 12811-1, BS 7671.<br>
   <div class="disclaimer">DISCLAIMER: This report provides meteorological forecast data for HSE planning purposes only. Forecasts are probabilistic in nature and are not guaranteed. The permit authority must exercise professional judgement when assessing site conditions. CONTROLIT and its data providers accept no liability for decisions made solely on the basis of this forecast. Always verify conditions on-site before commencing work. This report was generated automatically by CONTROLIT PTW Platform (getcontrolit.com).</div>
 </div>
 
@@ -2064,10 +2059,10 @@ function WeatherPage({onBack}){
   }
 
   const THRESHOLDS=[
-    {icon:"🏗️",label:"Lifting Ops",items:["Gusts ≥32 km/h: Caution","Gusts ≥48 km/h: SUSPEND","Any lightning: SUSPEND"]},
+    {icon:"🏗️",label:"Lifting Ops",items:["Gusts ≥38 km/h: Caution","Gusts ≥56 km/h: SUSPEND","Any lightning: SUSPEND"]},
     {icon:"⛏️",label:"Excavation",items:["Rain ≥5 mm/hr: Assess slope","Rain ≥10 mm/hr: STOP","Waterlogging: Halt all work"]},
-    {icon:"🔥",label:"Hot Work",items:["Any lightning risk: SUSPEND","Wind ≥40 km/h: Review","Check gas readings before resume"]},
-    {icon:"🏗️",label:"Scaffolding",items:["Gusts ≥45 km/h: Suspend erection","Gusts ≥65 km/h: Inspect ties","High UV: Worker rotation"]},
+    {icon:"🔥",label:"Hot Work",items:["Any lightning risk: SUSPEND","Wind ≥38 km/h: Review","Check gas readings before resume"]},
+    {icon:"🏗️",label:"Scaffolding",items:["Gusts ≥45 km/h: Suspend erection","Gusts ≥56 km/h: Inspect ties","High UV: Worker rotation"]},
     {icon:"⚡",label:"Electrical",items:["Any lightning risk: SUSPEND","Wet conditions: Inspect insulation","High wind: Secure overhead cables"]},
     {icon:"🧪",label:"Confined Space",items:["Gas test before each entry","Poor ventilation: Halt immediately","Flooding/rain risk: Monitor O₂"]},
   ];
@@ -2194,7 +2189,7 @@ function WeatherPage({onBack}){
                   React.createElement("td",{style:{...td,fontSize:18}},wmoIcon(s.wmo)),
                   React.createElement("td",{style:{...td,...mono,color:"#fff",fontWeight:600}},`${s.temp}°`),
                   React.createElement("td",{style:{...td,...mono,color:windColor(s.wind)}},s.wind),
-                  React.createElement("td",{style:{...td,...mono,color:windColor(s.gust),fontWeight:s.gust>=32?700:400}},s.gust),
+                  React.createElement("td",{style:{...td,...mono,color:windColor(s.gust),fontWeight:s.gust>=38?700:400}},s.gust),
                   React.createElement("td",{style:{...td,...mono,color:rainColor(s.rain)}},s.rain.toFixed(1)),
                   React.createElement("td",{style:{...td,...mono,color:uvColor(s.uv)}},s.uv.toFixed(1)),
                   React.createElement("td",{style:td},
