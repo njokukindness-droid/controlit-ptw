@@ -153,6 +153,31 @@ function sendCrossDevicePush(orgId, permitNumber, permitTitle, eventType, actorI
   <meta name="apple-mobile-web-app-title" content="CONTROLIT"/>
   <script>if('serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(e){console.warn('SW registration failed:',e)});});}</script>
   <script>
+  // New-version banner: compares this page with the copy on the server, tells the user to refresh when it changes
+  (function(){
+    var base=null;
+    function hash(t){var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return h+':'+t.length;}
+    function fetchHash(){return fetch(location.pathname+'?b='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(hash);}
+    function banner(){
+      if(document.getElementById('cit-update-banner'))return;
+      var b=document.createElement('div');b.id='cit-update-banner';
+      b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:#1A3A5C;color:#fff;padding:12px 18px;border-radius:24px;font:600 14px Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35);z-index:99999;display:flex;align-items:center;gap:12px;white-space:nowrap';
+      b.innerHTML='New version available <button id="cit-update-btn" style="background:#0E9E6E;color:#fff;border:none;border-radius:12px;padding:6px 14px;font-weight:700;cursor:pointer;font-size:13px">Refresh</button>';
+      document.body.appendChild(b);
+      document.getElementById('cit-update-btn').onclick=function(){location.reload();};
+    }
+    function check(){
+      if(!base||!navigator.onLine)return;
+      fetchHash().then(function(h){if(h!==base)banner();}).catch(function(){});
+    }
+    window.addEventListener('load',function(){
+      fetchHash().then(function(h){base=h;}).catch(function(){});
+      setInterval(check,5*60*1000);
+    });
+    document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')check();});
+  })();
+  </script>
+  <script>
   // Unlock screen rotation — allow both portrait and landscape
   try{
     if(screen&&screen.orientation&&screen.orientation.unlock){
@@ -2594,6 +2619,76 @@ function NewPermit({session,permits,onBack,onSuccess,onWeather}){
   );
 }
 
+// Daily re-validation panel — its own component so its hooks are not called conditionally inside PermitDetail
+function DrvPanel({permit,fd,session,checklistItems,setErrMsg,setPermit,loadAudit}){
+          const drv=fd.daily_revalidations||[];
+          const dateFrom=fd.work_date_from?new Date(fd.work_date_from):null;
+          const dateTo=fd.work_date_to?new Date(fd.work_date_to):null;
+          const permitDays=dateFrom&&dateTo?Math.min(7,Math.max(1,Math.ceil((dateTo-dateFrom)/(86400000))+1)):1;
+          const today=new Date().toISOString().slice(0,10);
+          // Determine today's day number relative to permit start
+          const todayDayNum=dateFrom?Math.min(7,Math.max(1,Math.ceil((new Date(today)-dateFrom)/86400000)+1)):1;
+          const alreadySubmittedToday=drv.some(function(r){return r.date===today;});
+          const ctrlList=checklistItems;
+          const[showDRV,setShowDRV]=useState(false);
+          const[drvTicks,setDrvTicks]=useState({});
+          const[drvHolder,setDrvHolder]=useState("");
+          const[drvAuthority,setDrvAuthority]=useState("");
+          const[drvHSE,setDrvHSE]=useState("");
+          const[drvBusy,setDrvBusy]=useState(false);
+          async function submitDRV(){
+            if(!drvHolder.trim()||!drvAuthority.trim()||!drvHSE.trim()){setErrMsg("All three name fields are required for daily re-validation.");return;}
+            setDrvBusy(true);
+            const entry={day:todayDayNum,date:today,ticked_controls:ctrlList.filter(function(c){return drvTicks[c];}),permit_holder_name:drvHolder.trim(),permit_authority_name:drvAuthority.trim(),hse_officer_name:drvHSE.trim(),submitted_at:new Date().toISOString()};
+            const updated=[...drv,entry];
+            await sb.update(session.token,"permits","id=eq."+permit.id,{form_data:{...fd,daily_revalidations:updated}});
+            await sb.insert(session.token,"permit_audit",{org_id:session.profile.org_id,permit_id:permit.id,user_id:session.userId,user_name:session.profile.full_name,user_role:roleLabel(session.profile.role),action:"Daily re-validation submitted — Day "+todayDayNum,note:"Permit Holder: "+drvHolder+", Authority: "+drvAuthority+", HSE: "+drvHSE});
+            setPermit(function(p){return {...p,form_data:{...fd,daily_revalidations:updated}};});
+            setShowDRV(false);setDrvTicks({});setDrvHolder("");setDrvAuthority("");setDrvHSE("");
+            setDrvBusy(false);loadAudit();
+          }
+          return(
+            <Card title={"📋 Daily Re-validation — Day "+todayDayNum+(alreadySubmittedToday?" ✓":"")} accent={alreadySubmittedToday?B.accent:B.warn}>
+              {drv.length>0&&(
+                <div style={{marginBottom:10}}>
+                  {drv.map(function(r,i){return(
+                    <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"5px 0",borderBottom:"0.5px solid "+B.neutralBorder,fontSize:11}}>
+                      <span style={{color:B.accent,fontWeight:700}}>✓ Day {r.day} — {r.date}</span>
+                      <span style={{color:B.textSub}}>{r.ticked_controls.length}/{ctrlList.length} controls · {r.permit_holder_name}</span>
+                    </div>
+                  );})}
+                </div>
+              )}
+              {alreadySubmittedToday?(
+                <p style={{fontSize:12,color:B.accent,fontWeight:600}}>✓ Today's re-validation already submitted.</p>
+              ):(
+                <>
+                  <button onClick={function(){setShowDRV(!showDRV);}} style={{width:"100%",background:showDRV?B.neutral:B.warn,color:showDRV?B.text:"#fff",border:"0.5px solid "+B.warn,borderRadius:8,padding:"9px",fontSize:12,fontWeight:600,cursor:"pointer",marginBottom:showDRV?10:0}}>{showDRV?"▲ Hide form":"▼ Submit today's re-validation (Day "+todayDayNum+")"}</button>
+                  {showDRV&&(
+                    <div>
+                      <p style={{fontSize:11,color:B.textSub,marginBottom:8}}>Tick all controls verified on site today, then enter names and submit.</p>
+                      <div style={{marginBottom:10}}>
+                        {ctrlList.map(function(c,i){return(
+                          <label key={i} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"6px 0",borderBottom:"0.5px solid "+B.neutralBorder,cursor:"pointer"}}>
+                            <input type="checkbox" checked={!!drvTicks[c]} onChange={function(e){setDrvTicks(function(prev){const n={...prev};n[c]=e.target.checked;return n;});}} style={{width:"auto",marginTop:2,accentColor:B.accent}}/>
+                            <span style={{fontSize:12,color:drvTicks[c]?B.accentBorder:B.text,lineHeight:1.5}}>{c}</span>
+                          </label>
+                        );})}
+                      </div>
+                      <div style={{display:"grid",gridTemplateColumns:"1fr",gap:8,marginBottom:8}}>
+                        <div><label style={{fontSize:11,color:B.textSub,display:"block",marginBottom:3}}>Permit Holder Name *</label><input type="text" value={drvHolder} onChange={function(e){setDrvHolder(e.target.value);}} placeholder="Name of Permit Holder on site"/></div>
+                        <div><label style={{fontSize:11,color:B.textSub,display:"block",marginBottom:3}}>Permit Authority Name *</label><input type="text" value={drvAuthority} onChange={function(e){setDrvAuthority(e.target.value);}} placeholder="Name of Permit Authority"/></div>
+                        <div><label style={{fontSize:11,color:B.textSub,display:"block",marginBottom:3}}>HSE Officer Name *</label><input type="text" value={drvHSE} onChange={function(e){setDrvHSE(e.target.value);}} placeholder="Name of HSE Officer"/></div>
+                      </div>
+                      <button onClick={submitDRV} disabled={drvBusy} style={{width:"100%",background:drvBusy?"#999":B.accent,color:"#fff",border:"none",borderRadius:8,padding:"10px",fontSize:12,fontWeight:700,cursor:drvBusy?"not-allowed":"pointer"}}>{drvBusy?"Submitting…":"Submit daily re-validation"}</button>
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
+          );
+}
+
 // ── Permit Detail ─────────────────────────────────────────────────────────────
 function PermitDetail({permit:init,session,onBack,onRefresh}){
   const[tab,setTab]=useState("detail");const[audit,setAudit]=useState([]);const[permit,setPermit]=useState(init);const[busy,setBusy]=useState(false);const[errMsg,setErrMsg]=useState("");const[rejectReason,setRejectReason]=useState("");const[showRejectBox,setShowRejectBox]=useState(false);const[oshControls,setOshControls]=useState((init.form_data?.osh_additional_controls)||"");const[extDateTo,setExtDateTo]=useState("");const[showExtForm,setShowExtForm]=useState(false);;const[aiSuggesting,setAiSuggesting]=useState(false);const[checklistDone,setChecklistDone]=useState(()=>{
@@ -2828,74 +2923,7 @@ function PermitDetail({permit:init,session,onBack,onRefresh}){
         </Card>)}
 
         {/* DAILY RE-VALIDATION PANEL — standard (non-TASETI) active permits only */}
-        {permit.status==="active"&&!permit.org_template&&(()=>{
-          const drv=fd.daily_revalidations||[];
-          const dateFrom=fd.work_date_from?new Date(fd.work_date_from):null;
-          const dateTo=fd.work_date_to?new Date(fd.work_date_to):null;
-          const permitDays=dateFrom&&dateTo?Math.min(7,Math.max(1,Math.ceil((dateTo-dateFrom)/(86400000))+1)):1;
-          const today=new Date().toISOString().slice(0,10);
-          // Determine today's day number relative to permit start
-          const todayDayNum=dateFrom?Math.min(7,Math.max(1,Math.ceil((new Date(today)-dateFrom)/86400000)+1)):1;
-          const alreadySubmittedToday=drv.some(function(r){return r.date===today;});
-          const ctrlList=checklistItems;
-          const[showDRV,setShowDRV]=useState(false);
-          const[drvTicks,setDrvTicks]=useState({});
-          const[drvHolder,setDrvHolder]=useState("");
-          const[drvAuthority,setDrvAuthority]=useState("");
-          const[drvHSE,setDrvHSE]=useState("");
-          const[drvBusy,setDrvBusy]=useState(false);
-          async function submitDRV(){
-            if(!drvHolder.trim()||!drvAuthority.trim()||!drvHSE.trim()){setErrMsg("All three name fields are required for daily re-validation.");return;}
-            setDrvBusy(true);
-            const entry={day:todayDayNum,date:today,ticked_controls:ctrlList.filter(function(c){return drvTicks[c];}),permit_holder_name:drvHolder.trim(),permit_authority_name:drvAuthority.trim(),hse_officer_name:drvHSE.trim(),submitted_at:new Date().toISOString()};
-            const updated=[...drv,entry];
-            await sb.update(session.token,"permits","id=eq."+permit.id,{form_data:{...fd,daily_revalidations:updated}});
-            await sb.insert(session.token,"permit_audit",{org_id:session.profile.org_id,permit_id:permit.id,user_id:session.userId,user_name:session.profile.full_name,user_role:roleLabel(session.profile.role),action:"Daily re-validation submitted — Day "+todayDayNum,note:"Permit Holder: "+drvHolder+", Authority: "+drvAuthority+", HSE: "+drvHSE});
-            setPermit(function(p){return {...p,form_data:{...fd,daily_revalidations:updated}};});
-            setShowDRV(false);setDrvTicks({});setDrvHolder("");setDrvAuthority("");setDrvHSE("");
-            setDrvBusy(false);loadAudit();
-          }
-          return(
-            <Card title={"📋 Daily Re-validation — Day "+todayDayNum+(alreadySubmittedToday?" ✓":"")} accent={alreadySubmittedToday?B.accent:B.warn}>
-              {drv.length>0&&(
-                <div style={{marginBottom:10}}>
-                  {drv.map(function(r,i){return(
-                    <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"5px 0",borderBottom:"0.5px solid "+B.neutralBorder,fontSize:11}}>
-                      <span style={{color:B.accent,fontWeight:700}}>✓ Day {r.day} — {r.date}</span>
-                      <span style={{color:B.textSub}}>{r.ticked_controls.length}/{ctrlList.length} controls · {r.permit_holder_name}</span>
-                    </div>
-                  );})}
-                </div>
-              )}
-              {alreadySubmittedToday?(
-                <p style={{fontSize:12,color:B.accent,fontWeight:600}}>✓ Today's re-validation already submitted.</p>
-              ):(
-                <>
-                  <button onClick={function(){setShowDRV(!showDRV);}} style={{width:"100%",background:showDRV?B.neutral:B.warn,color:showDRV?B.text:"#fff",border:"0.5px solid "+B.warn,borderRadius:8,padding:"9px",fontSize:12,fontWeight:600,cursor:"pointer",marginBottom:showDRV?10:0}}>{showDRV?"▲ Hide form":"▼ Submit today's re-validation (Day "+todayDayNum+")"}</button>
-                  {showDRV&&(
-                    <div>
-                      <p style={{fontSize:11,color:B.textSub,marginBottom:8}}>Tick all controls verified on site today, then enter names and submit.</p>
-                      <div style={{marginBottom:10}}>
-                        {ctrlList.map(function(c,i){return(
-                          <label key={i} style={{display:"flex",gap:10,alignItems:"flex-start",padding:"6px 0",borderBottom:"0.5px solid "+B.neutralBorder,cursor:"pointer"}}>
-                            <input type="checkbox" checked={!!drvTicks[c]} onChange={function(e){setDrvTicks(function(prev){const n={...prev};n[c]=e.target.checked;return n;});}} style={{width:"auto",marginTop:2,accentColor:B.accent}}/>
-                            <span style={{fontSize:12,color:drvTicks[c]?B.accentBorder:B.text,lineHeight:1.5}}>{c}</span>
-                          </label>
-                        );})}
-                      </div>
-                      <div style={{display:"grid",gridTemplateColumns:"1fr",gap:8,marginBottom:8}}>
-                        <div><label style={{fontSize:11,color:B.textSub,display:"block",marginBottom:3}}>Permit Holder Name *</label><input type="text" value={drvHolder} onChange={function(e){setDrvHolder(e.target.value);}} placeholder="Name of Permit Holder on site"/></div>
-                        <div><label style={{fontSize:11,color:B.textSub,display:"block",marginBottom:3}}>Permit Authority Name *</label><input type="text" value={drvAuthority} onChange={function(e){setDrvAuthority(e.target.value);}} placeholder="Name of Permit Authority"/></div>
-                        <div><label style={{fontSize:11,color:B.textSub,display:"block",marginBottom:3}}>HSE Officer Name *</label><input type="text" value={drvHSE} onChange={function(e){setDrvHSE(e.target.value);}} placeholder="Name of HSE Officer"/></div>
-                      </div>
-                      <button onClick={submitDRV} disabled={drvBusy} style={{width:"100%",background:drvBusy?"#999":B.accent,color:"#fff",border:"none",borderRadius:8,padding:"10px",fontSize:12,fontWeight:700,cursor:drvBusy?"not-allowed":"pointer"}}>{drvBusy?"Submitting…":"Submit daily re-validation"}</button>
-                    </div>
-                  )}
-                </>
-              )}
-            </Card>
-          );
-        })()}
+        {permit.status==="active"&&!permit.org_template&&<DrvPanel permit={permit} fd={fd} session={session} checklistItems={checklistItems} setErrMsg={setErrMsg} setPermit={setPermit} loadAudit={loadAudit}/>}
 
         {permit.status==="rejected"&&fd.rejection_reason&&(<Card title="Rejection Reason"><p style={{fontSize:13,color:B.danger,lineHeight:1.6}}>{fd.rejection_reason}</p><p style={{fontSize:11,color:B.textSub,marginTop:4}}>By {fd.rejected_by||"—"} · {fmtDate(fd.rejected_at)}</p></Card>)}
 
@@ -3515,8 +3543,11 @@ function PermitPDF({permit,audit,orgName,orgLogo,orgTemplate,onClose}){
   function auditIssued(){return audit.find(a=>a.action==="Permit issued")||null;}
 
   const typeColor = t.color||"#1A3A5C";
-  const aaEntry = auditForRole("area authority")||auditForRole("admin");
-  const oshEntry = auditForRole("osh")||auditForRole("safety");
+  // Stage approvals are linear (1 → 2 → 3), so the 1st approval is Area Authority and the 2nd is OSH Manager,
+  // whichever role (including Admin) actually clicked approve.
+  const approvals = audit.filter(a=>a.action==="Approved & forwarded");
+  const aaEntry = approvals[0]||null;
+  const oshEntry = approvals[1]||null;
   const issuerEntry = auditIssued();
   const completionEntry = audit.find(a=>a.action==="Work completion signed off");
   const closureEntry = audit.find(a=>a.action==="Permit closed");
@@ -3524,7 +3555,6 @@ function PermitPDF({permit,audit,orgName,orgLogo,orgTemplate,onClose}){
   const qrUrl=`https://api.qrserver.com/v1/create-qr-code/?size=80x80&color=${(typeColor||"#1A3A5C").replace("#","")}&bgcolor=ffffff&data=${encodeURIComponent("https://getcontrolit.com/verify.html?permit="+permit.permit_number)}`;
   const qrImg=`<img src="${qrUrl}" width="80" height="80" alt="QR Code" style="display:block"/>`;
   const tasPreviewHtml=orgTemplate==="taseti"?buildTASETIPdf(permit,fd,t,orgName,orgLogo,aaEntry,oshEntry,issuerEntry,completionEntry,closureEntry,qrImg,audit):"";
-  const previewHtml=orgTemplate!=="taseti"?buildHtml(qrImg):"";
 
   // ── TASETI Template ──────────────────────────────────────────────
   if(orgTemplate==="taseti"){
@@ -3731,7 +3761,7 @@ function PermitPDF({permit,audit,orgName,orgLogo,orgTemplate,onClose}){
   })();
 
   const css=`
-    @page{size:A4;margin:15mm 15mm 22mm 15mm}
+    @page{size:A4;margin:15mm 15mm 10mm 15mm}
     body{font-family:Arial,sans-serif;font-size:10px;color:#1A2B3C;margin:0;padding:0}
     table{border-collapse:collapse;width:100%}
     td,th{border:0.5px solid #999;padding:5px 8px;font-size:10px;vertical-align:top}
@@ -3746,13 +3776,20 @@ function PermitPDF({permit,audit,orgName,orgLogo,orgTemplate,onClose}){
     .green{color:#0B7A55;font-weight:700}
     .amber{color:#D97B00;font-weight:700}
     .ft{font-size:8px;color:#888;text-align:center;border-top:0.5px solid #ccc;padding-top:6px;margin-top:12px}
-    .page-footer{position:fixed;bottom:0;left:0;right:0;height:18mm;border-top:0.5px solid #999;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:3px 15mm;font-size:7.5px;color:#555}
+    .page-footer{position:static;min-height:18mm;border-top:0.5px solid #999;background:#fff;display:flex;justify-content:space-between;align-items:center;padding:3px 0;font-size:7.5px;color:#555}
+    table.wrap{border-collapse:collapse;width:100%}
+    table.wrap>tbody>tr>td,table.wrap>tfoot>tr>td{border:none;padding:0}
+    table.wrap table tr{break-inside:avoid;page-break-inside:avoid}
+    .sec-head,.sec-sub{break-after:avoid;page-break-after:avoid}
+    table.wrap table:has(.decl){break-inside:avoid;page-break-inside:avoid}
+    .page-footer-right img{width:56px;height:56px}
     .page-footer-left{line-height:1.6}
     .page-footer-right{text-align:center;flex-shrink:0;margin-left:12px}
-    @media screen{.page-footer{position:fixed}}
+    @media screen{.page-footer{position:static}}
   `;
 
   function buildHtml(qrContent){ return `<style>${css}</style>
+<table class="wrap"><tbody><tr><td>
 
 <!-- HEADER -->
 <table style="margin-bottom:0;border:0.5px solid #999">
@@ -3815,11 +3852,11 @@ ${fd.ra_mode?`<table><tr><td style="background:#E0F5EE;border:0.5px solid #0E9E6
 <table>
   <tr>
     <td colspan="2">
-      <p class="decl">I, <span class="dotline"></span>, the Work In-charge / Supervisor, have personally viewed the area, assessed the hazards, and shall ensure that all necessary precautions listed in Section 2 are implemented. I nominate <span class="dotline"></span> as Work Performer / Team Leader and have briefed the team on the requirements of this PTW.</p>
+      <p class="decl">I, <span class="dotline">${permit.supervisor_name||""}</span>, the Work In-charge / Supervisor, have personally viewed the area, assessed the hazards, and shall ensure that all necessary precautions listed in Section 2 are implemented. I nominate <span class="dotline">${permit.requester_name||""}</span> as Work Performer / Team Leader and have briefed the team on the requirements of this PTW.</p>
     </td>
   </tr>
   <tr>
-    <td class="sig-cell" style="width:40%"><span class="label">Signature (Work In-charge / Supervisor)</span><span class="val"></span></td>
+    <td class="sig-cell" style="width:40%"><span class="label">Signature (Work In-charge / Supervisor)</span><span class="val">${permit.supervisor_name||""}</span></td>
     <td class="sig-cell" style="width:30%"><span class="label">Date</span><span class="val">${fd.work_date_from||new Date(permit.created_at).toLocaleDateString()}</span></td>
     <td class="sig-cell" style="width:30%"><span class="label">Time</span><span class="val">${fd.work_time_from||"—"}</span></td>
   </tr>
@@ -3830,11 +3867,11 @@ ${fd.ra_mode?`<table><tr><td style="background:#E0F5EE;border:0.5px solid #0E9E6
 <table>
   <tr>
     <td colspan="3">
-      <p class="decl">I, <span class="dotline"></span>, the Area Authority / Authorised Person, declare that the above work has been discussed with the person(s) in charge. The risk assessment / method statement has been reviewed and all safety precautions required are in place, inspected by myself in accordance with this PTW.</p>
+      <p class="decl">I, <span class="dotline">${aaEntry?aaEntry.user_name:""}</span>, the Area Authority / Authorised Person, declare that the above work has been discussed with the person(s) in charge. The risk assessment / method statement has been reviewed and all safety precautions required are in place, inspected by myself in accordance with this PTW.</p>
     </td>
   </tr>
   <tr>
-    <td class="sig-cell" style="width:40%"><span class="label">Signature (Area Authority)</span><span class="val"></span></td>
+    <td class="sig-cell" style="width:40%"><span class="label">Signature (Area Authority)</span><span class="val">${aaEntry?aaEntry.user_name:""}</span></td>
     <td class="sig-cell" style="width:30%"><span class="label">Date / Time</span><span class="val">${aaEntry?new Date(aaEntry.created_at).toLocaleString():"—"}</span></td>
     <td class="sig-cell" style="width:30%"><span class="label">Status</span><span class="val ${aaEntry?"green":"amber"}">${aaEntry?"✓ Approved":"Pending"}</span></td>
   </tr>
@@ -3850,7 +3887,7 @@ ${fd.ra_mode?`<table><tr><td style="background:#E0F5EE;border:0.5px solid #0E9E6
   </tr>
   ${fd.osh_additional_controls?`<tr><td colspan="3"><span class="label">Additional Controls / Recommendations</span><span class="val" style="white-space:pre-wrap">${fd.osh_additional_controls}</span></td></tr>`:""}
   <tr>
-    <td class="sig-cell" style="width:40%"><span class="label">Signature (OSH Manager)</span><span class="val">${oshEntry?"Approved":""}</span></td>
+    <td class="sig-cell" style="width:40%"><span class="label">Signature (OSH Manager)</span><span class="val">${oshEntry?oshEntry.user_name:""}</span></td>
     <td class="sig-cell" style="width:30%"><span class="label">Date / Time</span><span class="val">${oshEntry?new Date(oshEntry.created_at).toLocaleString():"—"}</span></td>
     <td class="sig-cell" style="width:30%"><span class="label">Status</span><span class="val ${oshEntry?"green":"amber"}">${oshEntry?"✓ Approved":"Pending"}</span></td>
   </tr>
@@ -3897,7 +3934,7 @@ ${extSectionHtml}
     </td>
   </tr>
   <tr>
-    <td class="sig-cell"><span class="label">Signature (WI)</span><span class="val">${completionEntry?"Signed off":""}</span></td>
+    <td class="sig-cell"><span class="label">Signature (WI)</span><span class="val">${completionEntry?completionEntry.user_name:""}</span></td>
     <td class="sig-cell"><span class="label">Date / Time</span><span class="val">${completionEntry?new Date(completionEntry.created_at).toLocaleString():"—"}</span></td>
     <td class="sig-cell"><span class="label">Status</span><span class="val ${completionEntry?"green":"amber"}">${completionEntry?"✓ Signed off":"Pending"}</span></td>
   </tr>
@@ -3914,7 +3951,8 @@ ${extSectionHtml}
 
 ${fd.rejection_reason?`<div style="background:#FDECEA;border:0.5px solid #C0392B;padding:8px;margin-top:8px;font-size:10px"><strong style="color:#C0392B">Rejection Record:</strong> ${fd.rejection_reason} — By ${fd.rejected_by||"—"} · ${fd.rejected_at?new Date(fd.rejected_at).toLocaleString():"—"}</div>`:""}
 
-<!-- FIXED FOOTER — repeats on every printed page -->
+</td></tr></tbody><tfoot><tr><td>
+<!-- FOOTER — repeats on every printed page -->
 <div class="page-footer">
   <div class="page-footer-left">
     <div><b>${permit.permit_number}</b> &nbsp;·&nbsp; ${permit.type?t.label:""} Permit to Work</div>
@@ -3925,7 +3963,10 @@ ${fd.rejection_reason?`<div style="background:#FDECEA;border:0.5px solid #C0392B
     ${qrContent||""}
     <div style="font-size:7px;color:#888;margin-top:2px">Scan to verify</div>
   </div>
-</div>`; } // end buildHtml
+</div>
+</td></tr></tfoot></table>`; } // end buildHtml
+  // built after css is defined, otherwise the on-screen preview renders with no styles
+  const previewHtml=orgTemplate!=="taseti"?buildHtml(qrImg):"";
 
   return(
     <div style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.85)",zIndex:200,display:"flex",flexDirection:"column"}} className="no-print">
