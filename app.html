@@ -2222,7 +2222,7 @@ function WeatherPage({onBack}){
   );
 }
 
-function NewPermit({session,onBack,onSuccess,onWeather}){
+function NewPermit({session,permits,onBack,onSuccess,onWeather}){
   const isMarine=session&&session.org&&session.org.sector==="marine";
   const[type,setType]=useState("");const[title,setTitle]=useState("");const[area,setArea]=useState("");const[requester,setRequester]=useState(session.profile.full_name);const[supervisor,setSupervisor]=useState("");const[numPersons,setNumPersons]=useState("");
   // Vessel area selector (marine only)
@@ -2269,7 +2269,7 @@ function NewPermit({session,onBack,onSuccess,onWeather}){
 
   // Check SIMOPS conflicts whenever type or area changes
   function checkSimops(newType, newArea){
-    if(!newType||!newArea||!permits){setSimopsWarnings([]);return;}
+    if(!newType||!newArea||!Array.isArray(permits)){setSimopsWarnings([]);return;}
     const conflicts=SIMOPS_CONFLICTS[newType]||[];
     const warnings=permits.filter(p=>
       p.status==="active"&&
@@ -4962,7 +4962,7 @@ function App(){
     {screen==="dashboard"&&<Dashboard session={session} permits={permits} loading={loading} error={error} onSelect={sel} onNew={()=>setScreen("new")} onNotifs={()=>setScreen("notifs")} unread={unread} onAdmin={()=>setScreen("admin")} onWorkflow={()=>setScreen("workflow")} onRegister={()=>setScreen("register")} onChangePass={()=>setScreen("changepass")} onLogout={logout} onWeather={()=>setScreen("weather")}/>}
     {screen==="weather"&&<WeatherPage onBack={()=>setScreen("dashboard")}/>}
     {screen==="detail"&&selected&&<PermitDetail permit={selected} session={session} onBack={()=>{fetchPermits();fetchUnread();setScreen("dashboard");}} onRefresh={async()=>{await fetchPermits();await fetchUnread();}}/>}
-    {screen==="new"&&<NewPermit session={session} onBack={()=>setScreen("dashboard")} onSuccess={()=>{fetchPermits();fetchUnread();setScreen("dashboard");}} onWeather={()=>setScreen("weather")}/>}
+    {screen==="new"&&<NewPermit session={session} permits={permits} onBack={()=>setScreen("dashboard")} onSuccess={()=>{fetchPermits();fetchUnread();setScreen("dashboard");}} onWeather={()=>setScreen("weather")}/>}
     {screen==="notifs"&&<Notifs session={session} onBack={()=>{fetchUnread();setScreen("dashboard");}} onSelectPermit={p=>{setSelected(p);setScreen("detail");}} onUnreadChange={setUnread}/>}
     {screen==="admin"&&<Admin session={session} onBack={()=>setScreen("dashboard")}/>}
     {screen==="changepass"&&<ChangePassword session={session} onBack={()=>setScreen("dashboard")}/>}
