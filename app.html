@@ -196,6 +196,7 @@ const SUPABASE_ANON_KEY="sb_publishable_X1RdxeiireI5gVYBMtsp9Q_LCZ7HxyE";
 const sb={
   h:(t)=>({"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${t||SUPABASE_ANON_KEY}`,"Prefer":"return=representation"}),
   signIn:async(e,p)=>{const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY},body:JSON.stringify({email:e,password:p})});return r.json();},
+  refresh:async(rt)=>{const r=await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY},body:JSON.stringify({refresh_token:rt})});return r.json();},
   signOut:async(t)=>{await fetch(`${SUPABASE_URL}/auth/v1/logout`,{method:"POST",headers:sb.h(t)});},
   updatePassword:async(t,pw)=>{const r=await fetch(`${SUPABASE_URL}/auth/v1/user`,{method:"PUT",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${t}`},body:JSON.stringify({password:pw})});return r.json();},
   select:async(t,table,q)=>{const r=await fetch(`${SUPABASE_URL}/rest/v1/${table}?${q||""}`,{headers:sb.h(t)});return r.json();},
@@ -566,9 +567,10 @@ function Login({onLogin}){
       const orgs=await sb.select(token,"organisations",`id=eq.${profile.org_id}`);
       const org=orgs&&orgs[0]?orgs[0]:{name:"Your Organisation"};
       if(org&&org.active===false){setErr("Organisation suspended. Contact support.");setBusy(false);return;}
-      onLogin({token,userId:uid,profile,org,apiKey:decodeApiKey(org.anthropic_key)});
-      // Persist session so PDF window.open doesn't lose it on mobile
-      try{sessionStorage.setItem("controlit_session",JSON.stringify({token,userId:uid,profile,org,apiKey:decodeApiKey(org.anthropic_key)}));}catch(e){}
+      const sess={token,userId:uid,profile,org,apiKey:decodeApiKey(org.anthropic_key),refreshToken:d.refresh_token,expiresAt:Date.now()+(d.expires_in||3600)*1000};
+      onLogin(sess);
+      // Persist session so PDF window.open and page refreshes don't lose it
+      try{sessionStorage.setItem("controlit_session",JSON.stringify(sess));}catch(e){}
       // Request push permission after login
       setTimeout(()=>subscribeToPush(token,uid,profile.org_id),2000);
     }catch(e){setErr("Connection error.");}
@@ -4919,7 +4921,43 @@ function App(){
     }catch(e){}
     return null;
   });const[screen,setScreen]=useState("dashboard");const[permits,setPermits]=useState([]);const[selected,setSelected]=useState(null);const[loading,setLoading]=useState(false);const[error,setError]=useState("");const[setupDone,setSetupDone]=useState(false);const[unread,setUnread]=useState(0);
-  const fetchPermits=useCallback(async()=>{if(!session)return;setLoading(true);setError("");try{const d=await sb.select(session.token,"permits","order=created_at.desc");if(Array.isArray(d))setPermits(d);else setError("Failed to load permits.");}catch(e){setError("Connection error.");}setLoading(false);},[session]);
+  // ── Session renewal: the access token lasts about an hour, so renew it with the refresh token ──
+  const sessRef=useRef(session);sessRef.current=session;
+  const jwtExp=t=>{try{return JSON.parse(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).exp*1000;}catch(e){return 0;}};
+  const hardLogout=useCallback(()=>{try{sessionStorage.removeItem("controlit_session");}catch(e){}sessRef.current=null;setSession(null);setPermits([]);setScreen("dashboard");setSetupDone(false);},[]);
+  const renew=useCallback(async(force)=>{
+    const s=sessRef.current;if(!s)return true;
+    const exp=s.expiresAt||jwtExp(s.token);
+    if(!force&&exp-Date.now()>120000)return true;
+    if(!s.refreshToken)return !force&&exp>Date.now();
+    try{
+      const d=await sb.refresh(s.refreshToken);
+      if(d&&d.access_token){
+        const ns={...sessRef.current,token:d.access_token,refreshToken:d.refresh_token||s.refreshToken,expiresAt:Date.now()+(d.expires_in||3600)*1000};
+        sessRef.current=ns;setSession(ns);
+        try{sessionStorage.setItem("controlit_session",JSON.stringify(ns));}catch(e){}
+        return true;
+      }
+    }catch(e){}
+    return false;
+  },[]);
+  useEffect(()=>{
+    if(!session)return;
+    const run=async()=>{if(!(await renew(false)))hardLogout();};
+    const t=setInterval(run,60000);
+    const vis=()=>{if(document.visibilityState==="visible")run();};
+    document.addEventListener("visibilitychange",vis);
+    return()=>{clearInterval(t);document.removeEventListener("visibilitychange",vis);};
+  },[!!session]);
+  const fetchPermits=useCallback(async()=>{if(!session)return;setLoading(true);setError("");try{
+    if(!(await renew(false))){hardLogout();setLoading(false);return;}
+    let d=await sb.select(sessRef.current.token,"permits","order=created_at.desc");
+    if(!Array.isArray(d)&&d&&(d.code==="PGRST301"||/jwt/i.test(d.message||""))){
+      if(await renew(true))d=await sb.select(sessRef.current.token,"permits","order=created_at.desc");
+      else{hardLogout();setLoading(false);return;}
+    }
+    if(Array.isArray(d))setPermits(d);else setError("Failed to load permits.");
+  }catch(e){setError("Connection error.");}setLoading(false);},[session&&session.userId]);
   const fetchUnread=useCallback(async()=>{if(!session)return;try{const d=await sb.select(session.token,"notifications",`user_id=eq.${session.userId}&is_read=eq.false&select=id`);if(Array.isArray(d))setUnread(d.length);}catch(e){}},[session]);
 
   // Permit expiry check — runs after permits load
@@ -4998,7 +5036,7 @@ function App(){
   },[session,fetchPermits,fetchUnread]);
   if(!session)return <Login onLogin={s=>setSession(s)}/>;
   if(session.firstTime&&!setupDone)return <AccountSetup session={session} onComplete={s=>{setSession(s);setSetupDone(true);}}/>;
-  async function logout(){await sb.signOut(session.token);setSession(null);setPermits([]);setScreen("dashboard");setSetupDone(false);}
+  async function logout(){try{await sb.signOut(sessRef.current?sessRef.current.token:session.token);}catch(e){}hardLogout();}
   function sel(p){setSelected(p);setScreen("detail");}
   return(<div style={{minHeight:"100vh",background:"linear-gradient(160deg,#0A1520 0%,#0F1F2E 50%,#0A2018 100%)"}}>
     {screen==="dashboard"&&<Dashboard session={session} permits={permits} loading={loading} error={error} onSelect={sel} onNew={()=>setScreen("new")} onNotifs={()=>setScreen("notifs")} unread={unread} onAdmin={()=>setScreen("admin")} onWorkflow={()=>setScreen("workflow")} onRegister={()=>setScreen("register")} onChangePass={()=>setScreen("changepass")} onLogout={logout} onWeather={()=>setScreen("weather")}/>}
