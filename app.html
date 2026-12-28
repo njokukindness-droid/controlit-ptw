@@ -729,6 +729,53 @@ function Login({onLogin}){
 }
 
 // ── Account Setup ─────────────────────────────────────────────────────────────
+/* ===== Terms / Privacy / DPA acceptance gate =====
+   OFF by default. Turn on only after the documents are reviewed and published
+   and the terms_acceptances table exists (see terms_acceptances_controlit.sql). */
+const TERMS_GATE_ENABLED=false;
+const TERMS_VERSION="1.0"; // bump to force everyone to re-accept
+const TERMS_DOC_URLS={terms:"",privacy:"",dpa:""}; // fill with published links
+function TermsGate({session,onDone,onLogout}){
+  const admin=session.profile&&session.profile.role==="admin";
+  const need=["terms","privacy"].concat(admin?["dpa"]:[]);
+  const[state,setState]=useState("check");const[c,setC]=useState({});const[err,setErr]=useState("");const[busy,setBusy]=useState(false);
+  const[have,setHave]=useState([]);
+  useEffect(()=>{let live=true;(async()=>{
+    try{
+      const r=await sb.select(session.token,"terms_acceptances",`user_id=eq.${session.userId}&app=eq.controlit&version=eq.${encodeURIComponent(TERMS_VERSION)}&select=doc_type`);
+      if(!Array.isArray(r))throw new Error("check failed");
+      const h=r.map(x=>x.doc_type);
+      if(!live)return;
+      if(need.every(d=>h.indexOf(d)>=0)){onDone();return;}
+      setHave(h);setState("ask");
+    }catch(e){console.warn("terms check skipped",e);if(live)onDone();} // offline or table missing: do not lock people out
+  })();return()=>{live=false;};},[]);
+  if(state==="check")return <div style={{minHeight:"100vh",background:"#0a0f14"}}/>;
+  const ids=need.filter(d=>have.indexOf(d)<0);
+  const ok=ids.every(d=>c[d]);
+  const link=(k,t)=>TERMS_DOC_URLS[k]?<a href={TERMS_DOC_URLS[k]} target="_blank" rel="noopener" style={{color:"#00FFB2",fontWeight:600}}>{t}</a>:<b>{t}</b>;
+  const label={terms:<span>I have read and accept the {link("terms","Terms of Use")}.</span>,privacy:<span>I have read the {link("privacy","Privacy Notice")}.</span>,dpa:<span>On behalf of my organisation, I confirm I am authorised to accept the {link("dpa","Data Processing Agreement")}.</span>};
+  async function accept(){
+    setBusy(true);setErr("");
+    const rows=ids.map(d=>({user_id:session.userId,app:"controlit",doc_type:d,version:TERMS_VERSION,org_id:session.profile.org_id}));
+    const r=await sb.insert(session.token,"terms_acceptances",rows);
+    if(!Array.isArray(r)){setErr("Could not save your acceptance. Check your connection and try again.");setBusy(false);return;}
+    onDone();
+  }
+  return <div style={{minHeight:"100vh",background:"#0a0f14",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+    <div style={{background:"#111a22",color:"#e8f0f5",maxWidth:460,width:"100%",borderRadius:14,padding:22,border:"1px solid rgba(0,255,178,0.2)"}}>
+      <div style={{fontSize:18,fontWeight:800,marginBottom:6}}>Before you continue</div>
+      <div style={{fontSize:13,opacity:0.8,marginBottom:8}}>Please read and accept the following to use CONTROLIT. Version {TERMS_VERSION}.</div>
+      {ids.map(d=><label key={d} style={{display:"flex",gap:10,alignItems:"flex-start",margin:"12px 0",fontSize:14,lineHeight:1.45,cursor:"pointer"}}>
+        <input type="checkbox" checked={!!c[d]} onChange={e=>setC({...c,[d]:e.target.checked})} style={{marginTop:3,width:18,height:18,flex:"none"}}/>{label[d]}</label>)}
+      <div style={{color:"#ff7b6b",fontSize:13,minHeight:18}}>{err}</div>
+      <div style={{display:"flex",gap:10,marginTop:8}}>
+        <button onClick={onLogout} style={{flex:1,padding:"11px 0",borderRadius:8,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#e8f0f5",fontWeight:600,cursor:"pointer"}}>Sign out</button>
+        <button onClick={accept} disabled={!ok||busy} style={{flex:1,padding:"11px 0",borderRadius:8,border:"none",background:ok&&!busy?"#00FFB2":"#2a3a45",color:ok&&!busy?"#04251a":"#6b7f8c",fontWeight:700,cursor:ok&&!busy?"pointer":"default"}}>Accept and continue</button>
+      </div>
+    </div></div>;
+}
+
 function AccountSetup({session,onComplete}){
   const[fullName,setFullName]=useState(session.profile.full_name||"");const[newPass,setNewPass]=useState("");const[confirm,setConfirm]=useState("");const[busy,setBusy]=useState(false);const[err,setErr]=useState("");
   async function save(){
@@ -5034,8 +5081,10 @@ function App(){
     document.addEventListener("visibilitychange",onVisible);
     return ()=>document.removeEventListener("visibilitychange",onVisible);
   },[session,fetchPermits,fetchUnread]);
+  const[termsOk,setTermsOk]=useState(false);
   if(!session)return <Login onLogin={s=>setSession(s)}/>;
   if(session.firstTime&&!setupDone)return <AccountSetup session={session} onComplete={s=>{setSession(s);setSetupDone(true);}}/>;
+  if(TERMS_GATE_ENABLED&&!termsOk)return <TermsGate session={session} onDone={()=>setTermsOk(true)} onLogout={()=>{try{sb.signOut(sessRef.current?sessRef.current.token:session.token);}catch(e){}hardLogout();}}/>;
   async function logout(){try{await sb.signOut(sessRef.current?sessRef.current.token:session.token);}catch(e){}hardLogout();}
   function sel(p){setSelected(p);setScreen("detail");}
   return(<div style={{minHeight:"100vh",background:"linear-gradient(160deg,#0A1520 0%,#0F1F2E 50%,#0A2018 100%)"}}>
