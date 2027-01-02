@@ -202,7 +202,7 @@ const sb={
   select:async(t,table,q)=>{const r=await fetch(`${SUPABASE_URL}/rest/v1/${table}?${q||""}`,{headers:sb.h(t)});return r.json();},
   insert:async(t,table,data)=>{const r=await fetch(`${SUPABASE_URL}/rest/v1/${table}`,{method:"POST",headers:sb.h(t),body:JSON.stringify(data)});return r.json();},
   update:async(t,table,match,data)=>{const r=await fetch(`${SUPABASE_URL}/rest/v1/${table}?${match}`,{method:"PATCH",headers:sb.h(t),body:JSON.stringify(data)});return r.json();},
-  createUser:async(email,password)=>{const r=await fetch(`${SUPABASE_URL}/functions/v1/create-user`,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${SUPABASE_ANON_KEY}`},body:JSON.stringify({email,password})});return r.json();},
+  createUser:async(email,password,token)=>{const r=await fetch(`${SUPABASE_URL}/functions/v1/create-user`,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_ANON_KEY,"Authorization":`Bearer ${token||SUPABASE_ANON_KEY}`},body:JSON.stringify({email,password})});return r.json();},
   notify:async(token,orgId,permitId,ref,title,eventType,actorName)=>{
     const msgs={submitted:"New permit submitted — awaiting Area Authority approval",aa_approved:"Permit approved by Area Authority — forwarded to OSH Manager",osh_approved:"Permit approved by OSH Manager — forwarded to Issuer",issued:"Permit issued — work may now commence",rejected:`Permit rejected by ${actorName}`,suspended:`Permit suspended by ${actorName}`,closed:`Permit closed by ${actorName}`,ext_requested:`Extension requested by ${actorName}`,ext_approved:`Extension approved by ${actorName}`,ext_rejected:`Extension rejected by ${actorName}`};
     try{const members=await sb.select(token,"profiles",`org_id=eq.${orgId}&active=eq.true&select=id`);if(!Array.isArray(members)||!members.length)return;await sb.insert(token,"notifications",members.map(m=>({user_id:m.id,org_id:orgId,permit_id:permitId,reference:ref,title,message:msgs[eventType]||`Permit updated by ${actorName}`,event_type:eventType,actor_name:actorName,is_read:false,created_at:new Date().toISOString()})));}catch(e){console.warn("notify failed",e);}
@@ -4159,7 +4159,7 @@ function Admin({session,onBack}){
         setErr("User limit reached ("+maxUsers+" users on your "+tier+" plan). Contact hello@getcontrolit.com to upgrade to "+nextPlan+".");
         setBusy(false);return;
       }
-      const au=await sb.createUser(em,pw);
+      const au=await sb.createUser(em,pw,session.token);
       if(!au||!au.id){setErr("Failed: "+(au&&au.message?au.message:"Unknown"));setBusy(false);return;}
       await sb.insert(session.token,"profiles",{id:au.id,org_id:session.profile.org_id,full_name:nm,email:em,role:rl,active:true});
       setResult({name:nm,email:em,pass:pw,role:rl});
